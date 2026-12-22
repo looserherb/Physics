@@ -1,2 +1,3 @@
 # Physics
 Physics Simulations and ...
+Here I publish some Physics simulations that I wrote to support my lecture as well as the lab-work at Fachhochschule Nordwestschweiz (former HTL Brugg-Windisch)
