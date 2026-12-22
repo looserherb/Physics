@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rotating Dumbbell</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #14161a;
+    color: #e6e8ec;
+    display: flex;
+    height: 100vh;
+    height: 100dvh;           /* visible height, without Safari's toolbar */
+    overflow: hidden;
+  }
+  #viewport-wrap {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: #cccccc;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    touch-action: none;       /* fingers control the view, not page scrolling */
+  }
+  canvas:active { cursor: grabbing; }
+  #header-overlay {
+    position: absolute;
+    top: 14px;
+    left: 18px;
+    pointer-events: none;
+    background: rgba(20, 22, 26, 0.78);
+    backdrop-filter: blur(6px);
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  #header-overlay h1 {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: #ffffff;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 13px;
+    color: #e6e8ec;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  #footer-overlay {
+    position: absolute;
+    bottom: 12px;
+    left: 18px;
+    pointer-events: none;
+    background: rgba(20, 22, 26, 0.72);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #d4d7dd;
+  }
+  #sidebar {
+    width: 285px;
+    background: #1c1f26;
+    border-left: 1px solid #2e333e;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #8f96a3;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .control-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+  }
+  .control-header input[type="number"] {
+    width: 64px;
+    background: #121418;
+    border: 1px solid #353b48;
+    color: #ffffff;
+    border-radius: 4px;
+    padding: 3px 6px;
+    font-size: 12px;
+    text-align: right;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #4f8ef7;
+    cursor: pointer;
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .checkbox-row input {
+    width: 15px;
+    height: 15px;
+    accent-color: #4f8ef7;
+    cursor: pointer;
+  }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  button {
+    background: #2a2f3b;
+    color: #e6e8ec;
+    border: 1px solid #3c4352;
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #363d4d; }
+  button.primary {
+    background: #356ac3;
+    border-color: #4a80db;
+    color: #ffffff;
+  }
+  button.primary:hover { background: #4178d6; }
+  hr {
+    border: none;
+    border-top: 1px solid #2c313c;
+  }
+  button, input, .checkbox-row { touch-action: manipulation; }  /* no double-tap zoom */
+
+  /* Touch screens: 16px keeps Safari from zooming in when a number field is tapped */
+  @media (pointer: coarse) {
+    .control-header input[type="number"] { font-size: 16px; width: 76px; }
+    button { padding: 10px; }
+  }
+  /* Upright tablet or phone: controls below the scene */
+  @media (orientation: portrait) and (max-width: 1100px) {
+    body { flex-direction: column; }
+    #sidebar {
+      width: 100%;
+      max-height: 45%;
+      border-left: none;
+      border-top: 1px solid #2e333e;
+    }
+  }
+</style>
+</head>
+<body>
+  <div id="viewport-wrap">
+    <canvas id="scene"></canvas>
+    <div id="header-overlay">
+      <h1>Rotating Dumbbell</h1>
+      <div class="legend">
+        <div class="legend-item"><span class="swatch" style="background:#e02424;"></span>Angular momentum L</div>
+        <div class="legend-item"><span class="swatch" style="background:#1d64e8;"></span>Velocity v</div>
+      </div>
+    </div>
+    <div id="footer-overlay">Mouse: drag = rotate view, shift+drag / right-drag = pan, wheel = zoom<br>Touch: one finger = rotate, two fingers = zoom and pan</div>
+  </div>
+
+  <aside id="sidebar">
+    <div class="section-title">Parameters</div>
+
+    <div class="control-group">
+      <div class="control-header">
+        <label for="omega-range">omega</label>
+        <input type="number" id="omega-num" min="1" max="150" step="1" value="75">
+      </div>
+      <input type="range" id="omega-range" min="1" max="150" step="1" value="75">
+    </div>
+
+    <div class="control-group">
+      <div class="control-header">
+        <label for="theta-range">theta (deg)</label>
+        <input type="number" id="theta-num" min="0" max="89.9" step="0.5" value="47">
+      </div>
+      <input type="range" id="theta-range" min="0" max="89.9" step="0.5" value="47">
+    </div>
+
+    <div class="control-group">
+      <div class="control-header">
+        <label for="offset-range">CM offset along bar</label>
+        <input type="number" id="offset-num" min="-0.30" max="0.30" step="0.01" value="0.00">
+      </div>
+      <input type="range" id="offset-range" min="-0.30" max="0.30" step="0.01" value="0.00">
+    </div>
+
+    <div class="control-group">
+      <div class="control-header">
+        <label for="speed-range">Animation speed</label>
+        <input type="number" id="speed-num" min="0" max="2.5" step="0.05" value="1.00">
+      </div>
+      <input type="range" id="speed-range" min="0" max="2.5" step="0.05" value="1.00">
+    </div>
+
+    <hr>
+    <div class="section-title">Base Support</div>
+    <label class="checkbox-row">
+      <input type="checkbox" id="wheeled-chk">
+      <span>Wheeled table (low friction)</span>
+    </label>
+
+    <hr>
+    <div class="section-title">Setups & Playback</div>
+    <div class="btn-grid">
+      <button id="preset-tilted">Tilted & Centered</button>
+      <button id="preset-offset">Off-Center on Wheels</button>
+      <button id="btn-play" class="primary">Pause</button>
+      <button id="btn-reset">Reset View</button>
+    </div>
+  </aside>
+
+<script>
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+// Physics & geometry constants from RotDumbel.py
+const DY = 0.05, NRDY = 20, XMAX = 0.05;
+const H_LENGTH = 0.8, L_VEC = 1.2, V_VEC = 0.8;
+const CYL_SIDES = 72; // High polygon edge count for smooth cylindrical surfaces
+const ARROW_SIDES = 48;
+
+// State
+let state = {
+  omega: 75,
+  theta: 47.0,
+  offset: 0.0,
+  speed: 1.0,
+  wheeled: false,
+  paused: false,
+  psi: 0.0
+};
+
+// Camera
+let cam = {
+  yaw: 0.42,
+  pitch: 0.34,
+  dist: 3.1,
+  panX: 0,
+  panY: -0.52,
+  fov: 42
+};
+
+function bindSlider(rangeId, numId, key, onChange) {
+  const r = document.getElementById(rangeId);
+  const n = document.getElementById(numId);
+  r.addEventListener('input', () => {
+    state[key] = parseFloat(r.value);
+    n.value = r.value;
+    if (onChange) onChange();
+  });
+  n.addEventListener('input', () => {
+    let v = parseFloat(n.value);
+    if (isNaN(v)) return;
+    v = Math.max(parseFloat(r.min), Math.min(parseFloat(r.max), v));
+    state[key] = v;
+    r.value = v;
+    if (onChange) onChange();
+  });
+}
+
+bindSlider('omega-range', 'omega-num', 'omega');
+bindSlider('theta-range', 'theta-num', 'theta');
+bindSlider('offset-range', 'offset-num', 'offset');
+bindSlider('speed-range', 'speed-num', 'speed');
+
+const wheeledChk = document.getElementById('wheeled-chk');
+wheeledChk.addEventListener('change', () => { state.wheeled = wheeledChk.checked; });
+
+document.getElementById('preset-tilted').addEventListener('click', () => {
+  state.omega = 75; state.theta = 47; state.offset = 0.0; state.wheeled = false;
+  syncInputs();
+});
+
+document.getElementById('preset-offset').addEventListener('click', () => {
+  state.omega = 75; state.theta = 0.0; state.offset = 0.22; state.wheeled = true;
+  syncInputs();
+});
+
+const btnPlay = document.getElementById('btn-play');
+btnPlay.addEventListener('click', () => {
+  state.paused = !state.paused;
+  btnPlay.textContent = state.paused ? 'Play' : 'Pause';
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  cam = { yaw: 0.42, pitch: 0.34, dist: 3.1, panX: 0, panY: -0.52, fov: 42 };
+});
+
+function syncInputs() {
+  document.getElementById('omega-range').value = state.omega;
+  document.getElementById('omega-num').value = state.omega;
+  document.getElementById('theta-range').value = state.theta;
+  document.getElementById('theta-num').value = state.theta;
+  document.getElementById('offset-range').value = state.offset.toFixed(2);
+  document.getElementById('offset-num').value = state.offset.toFixed(2);
+  wheeledChk.checked = state.wheeled;
+}
+
+// Navigation with mouse, pen or fingers (pointer events cover all three)
+const ROTATE_SPEED = 0.007;             // rad per pixel
+const PAN_SPEED = 0.0022;               // per pixel and unit of camera distance
+const PITCH_MAX = 1.45;                 // rad, stops just before the pole
+const DIST_MIN = 1.1, DIST_MAX = 9.0;   // zoom limits
+
+const pointers = new Map();             // pressed mouse button / fingers: id -> {x, y}
+let dragMode = 'rotate';
+
+function rotateView(dx, dy) {
+  cam.yaw -= dx * ROTATE_SPEED;
+  cam.pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, cam.pitch + dy * ROTATE_SPEED));
+}
+function panView(dx, dy) {
+  cam.panX += dx * PAN_SPEED * cam.dist;
+  cam.panY -= dy * PAN_SPEED * cam.dist;
+}
+function zoomView(factor) {
+  cam.dist = Math.max(DIST_MIN, Math.min(DIST_MAX, cam.dist * factor));
+}
+// Midpoint and separation of the first two fingers
+function twoFingers() {
+  const [a, b] = [...pointers.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) };
+}
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);   // keep following outside the canvas
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  dragMode = (e.shiftKey || e.button === 2) ? 'pan' : 'rotate';
+});
+canvas.addEventListener('pointermove', e => {
+  const last = pointers.get(e.pointerId);
+  if (!last) return;
+  const now = { x: e.clientX, y: e.clientY };
+  if (pointers.size === 1) {
+    pointers.set(e.pointerId, now);
+    (dragMode === 'pan' ? panView : rotateView)(now.x - last.x, now.y - last.y);
+  } else {
+    const before = twoFingers();
+    pointers.set(e.pointerId, now);
+    const after = twoFingers();
+    panView(after.x - before.x, after.y - before.y);
+    if (before.gap > 0 && after.gap > 0) zoomView(before.gap / after.gap);
+  }
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(type, e => pointers.delete(e.pointerId));
+}
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomView(1 + e.deltaY * 0.001);
+}, { passive: false });
+
+// Vector math
+const vAdd = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const vSub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const vScale = (a, s) => [a[0]*s, a[1]*s, a[2]*s];
+const vDot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const vCross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const vLen = a => Math.hypot(a[0], a[1], a[2]);
+const vNorm = a => { const l = vLen(a) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+
+function rotateY(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [v[0]*c + v[2]*s, v[1], -v[0]*s + v[2]*c];
+}
+function rotateZ(v, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [v[0]*c - v[1]*s, v[0]*s + v[1]*c, v[2]];
+}
+
+// Camera projection
+function getCameraBasis() {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const eye = [cam.dist * cp * sy, cam.dist * sp, cam.dist * cp * cy];
+  const forward = vNorm(vScale(eye, -1));
+  const worldUp = [0, 1, 0];
+  const right = vNorm(vCross(forward, worldUp));
+  const up = vCross(right, forward);
+  return { eye, forward, right, up };
+}
+
+function project(p, basis, w, h) {
+  const rel = vSub(p, basis.eye);
+  const x = vDot(rel, basis.right) + cam.panX;
+  const y = vDot(rel, basis.up) + cam.panY;
+  const z = vDot(rel, basis.forward);
+  if (z <= 0.05) return null;
+  const f = (h * 0.5) / Math.tan((cam.fov * Math.PI / 180) * 0.5);
+  return {
+    sx: w * 0.5 + (x * f) / z,
+    sy: h * 0.5 - (y * f) / z,
+    depth: z
+  };
+}
+
+// Lighting & polygons
+const lightDir = vNorm([0.45, 0.85, 0.55]);
+const lightDir2 = vNorm([-0.6, -0.3, -0.5]);
+
+function shadeColor(rgb, normal, ambient = 0.36) {
+  const d1 = Math.max(0, vDot(normal, lightDir));
+  const d2 = Math.max(0, vDot(normal, lightDir2)) * 0.25;
+  const k = Math.min(1.18, ambient + 0.68 * d1 + d2);
+  return `rgb(${Math.round(rgb[0]*k)},${Math.round(rgb[1]*k)},${Math.round(rgb[2]*k)})`;
+}
+
+function orthonormalBasis(axis) {
+  const u = vNorm(axis);
+  const ref = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const v = vNorm(vCross(u, ref));
+  const w = vCross(u, v);
+  return { u, v, w };
+}
+
+function addCylinder(polys, p0, vec, radius, rgb, sides = CYL_SIDES, cap0 = true, cap1 = true) {
+  const len = vLen(vec);
+  if (len < 1e-6) return;
+  const { u, v, w } = orthonormalBasis(vec);
+  const p1 = vAdd(p0, vec);
+  const ring0 = [], ring1 = [], norms = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const n = vAdd(vScale(v, ca), vScale(w, sa));
+    norms.push(n);
+    ring0.push(vAdd(p0, vScale(n, radius)));
+    ring1.push(vAdd(p1, vScale(n, radius)));
+  }
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    const nAvg = vNorm(vAdd(norms[i], norms[j]));
+    polys.push({
+      pts: [ring0[i], ring0[j], ring1[j], ring1[i]],
+      color: shadeColor(rgb, nAvg),
+      stroke: null
+    });
+  }
+  if (cap0) {
+    polys.push({
+      pts: [...ring0].reverse(),
+      color: shadeColor(rgb, vScale(u, -1)),
+      stroke: null
+    });
+  }
+  if (cap1) {
+    polys.push({
+      pts: ring1,
+      color: shadeColor(rgb, u),
+      stroke: null
+    });
+  }
+}
+
+function addCone(polys, base, vec, radius, rgb, sides = ARROW_SIDES) {
+  const len = vLen(vec);
+  if (len < 1e-6) return;
+  const { u, v, w } = orthonormalBasis(vec);
+  const tip = vAdd(base, vec);
+  const ring = [], norms = [];
+  const slope = radius / len;
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2;
+    const radDir = vAdd(vScale(v, Math.cos(a)), vScale(w, Math.sin(a)));
+    norms.push(vNorm(vAdd(radDir, vScale(u, slope))));
+    ring.push(vAdd(base, vScale(radDir, radius)));
+  }
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    const nAvg = vNorm(vAdd(norms[i], norms[j]));
+    polys.push({
+      pts: [ring[i], ring[j], tip],
+      color: shadeColor(rgb, nAvg),
+      stroke: null
+    });
+  }
+  polys.push({
+    pts: [...ring].reverse(),
+    color: shadeColor(rgb, vScale(u, -1)),
+    stroke: null
+  });
+}
+
+function addArrow(polys, origin, vec, shaftRadius, rgb) {
+  const len = vLen(vec);
+  if (len < 1e-4) return;
+  const headLen = Math.min(len * 0.32, shaftRadius * 4.4);
+  const shaftLen = Math.max(0, len - headLen);
+  const dir = vNorm(vec);
+  if (shaftLen > 0) {
+    addCylinder(polys, origin, vScale(dir, shaftLen), shaftRadius, rgb, ARROW_SIDES, true, false);
+  }
+  addCone(polys, vAdd(origin, vScale(dir, shaftLen)), vScale(dir, headLen), shaftRadius * 2.15, rgb, ARROW_SIDES);
+}
+
+function addBox(polys, center, size, rgb) {
+  const [hx, hy, hz] = [size[0]*0.5, size[1]*0.5, size[2]*0.5];
+  const c = center;
+  const v = [
+    [c[0]-hx, c[1]-hy, c[2]-hz], [c[0]+hx, c[1]-hy, c[2]-hz],
+    [c[0]+hx, c[1]+hy, c[2]-hz], [c[0]-hx, c[1]+hy, c[2]-hz],
+    [c[0]-hx, c[1]-hy, c[2]+hz], [c[0]+hx, c[1]-hy, c[2]+hz],
+    [c[0]+hx, c[1]+hy, c[2]+hz], [c[0]-hx, c[1]+hy, c[2]+hz]
+  ];
+  const faces = [
+    { idx: [4,5,6,7], n: [0,0,1] },
+    { idx: [1,0,3,2], n: [0,0,-1] },
+    { idx: [5,1,2,6], n: [1,0,0] },
+    { idx: [0,4,7,3], n: [-1,0,0] },
+    { idx: [7,6,2,3], n: [0,1,0] },
+    { idx: [0,1,5,4], n: [0,-1,0] }
+  ];
+  for (const f of faces) {
+    polys.push({
+      pts: f.idx.map(i => v[i]),
+      color: shadeColor(rgb, f.n),
+      stroke: 'rgba(0,0,0,0.18)'
+    });
+  }
+}
+
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+  }
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle studio radial background
+  const grad = ctx.createRadialGradient(w*0.5, h*0.45, 40, w*0.5, h*0.5, Math.max(w, h)*0.75);
+  grad.addColorStop(0, '#dcdedf');
+  grad.addColorStop(1, '#b8bcc0');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const th = state.theta * Math.PI / 180;
+  const om = state.omega;
+  const psi = state.psi;
+
+  // Rod bending from RotDumbel.py + offset centrifugal deflection
+  const xmTilt = XMAX * Math.pow((om / 150 * 2) * Math.sin(2 * th), 3);
+  const xmOffset = state.offset * 0.28 * Math.pow(om / 150, 2) * Math.cos(th);
+  const xm = xmTilt + xmOffset;
+
+  const W = v => rotateY(rotateZ(v, th), psi);
+
+  // Wheeled table recoil keeping combined center of mass stationary
+  const cmRel = vAdd(rotateY([xm, 1, 0], psi), W([state.offset, 0, 0]));
+  const massRatio = 0.24;
+  const tableShift = state.wheeled ? [-cmRel[0] * massRatio, 0, -cmRel[2] * massRatio] : [0, 0, 0];
+
+  const polys = [];
+
+  // Table & optional wheels
+  addBox(polys, [tableShift[0], -0.05, tableShift[2]], [1.05, 0.10, 1.05], [132, 132, 42]);
+  if (state.wheeled) {
+    const wheelOffsets = [[-0.42, -0.135, -0.42], [0.42, -0.135, -0.42], [-0.42, -0.135, 0.42], [0.42, -0.135, 0.42]];
+    for (const wo of wheelOffsets) {
+      addCylinder(polys, vAdd(tableShift, [wo[0], wo[1], wo[2]-0.025]), [0, 0, 0.05], 0.035, [55, 60, 68], 48);
+    }
+  }
+
+  // 20-segment smooth cylindrical support rod
+  for (let i = 0; i < NRDY; i++) {
+    const y = i * DY;
+    const pLocal = [xm * Math.pow(y, 4), y, 0];
+    const axLocal = [4 * xm * Math.pow(y, 3) * DY, DY, 0];
+    const pWorld = vAdd(tableShift, rotateY(pLocal, psi));
+    const axWorld = rotateY(axLocal, psi);
+    addCylinder(polys, pWorld, axWorld, 0.02, [216, 218, 222], CYL_SIDES, i === 0, i === NRDY - 1);
+  }
+
+  // Dumbbell pivot on rod tip + CM offset along bar
+  const pivot = vAdd(tableShift, rotateY([xm, 1.0, 0], psi));
+  const half = 0.5 * H_LENGTH;
+  const pLeft = vAdd(pivot, W([-half + state.offset, 0, 0]));
+  const pRight = vAdd(pivot, W([half + state.offset, 0, 0]));
+  const barVec = W([H_LENGTH, 0, 0]);
+
+  // Smooth crossbar (72 edges)
+  addCylinder(polys, pLeft, barVec, 0.02, [178, 182, 188], CYL_SIDES, true, true);
+
+  // Smooth cylindrical end masses (72 edges)
+  const massLen = W([0.2 * H_LENGTH, 0, 0]);
+  const massR = 0.1 * H_LENGTH;
+  addCylinder(polys, vSub(pLeft, vScale(massLen, 0.5)), massLen, massR, [128, 102, 178], CYL_SIDES, true, true);
+  addCylinder(polys, vSub(pRight, vScale(massLen, 0.5)), massLen, massR, [128, 102, 178], CYL_SIDES, true, true);
+
+  // Angular momentum vector L (red) & velocity vectors v (blue)
+  const lf = (om * Math.cos(th)) / 100;
+  const Lvec = W([0, L_VEC * lf, 0]);
+  addArrow(polys, pivot, Lvec, 0.024, [224, 36, 36]);
+
+  const vLeft = W([0, 0, V_VEC * lf * (1 - (2 * state.offset) / H_LENGTH)]);
+  const vRight = W([0, 0, -V_VEC * lf * (1 + (2 * state.offset) / H_LENGTH)]);
+  addArrow(polys, pLeft, vLeft, 0.017, [29, 100, 232]);
+  addArrow(polys, pRight, vRight, 0.017, [29, 100, 232]);
+
+  // Project and depth-sort (painter's algorithm)
+  const basis = getCameraBasis();
+  const projected = [];
+  for (const poly of polys) {
+    const pts2d = [];
+    let zSum = 0, valid = true;
+    for (const pt of poly.pts) {
+      const pr = project(pt, basis, w, h);
+      if (!pr) { valid = false; break; }
+      pts2d.push(pr);
+      zSum += pr.depth;
+    }
+    if (!valid) continue;
+    projected.push({
+      pts2d,
+      depth: zSum / pts2d.length,
+      color: poly.color,
+      stroke: poly.stroke
+    });
+  }
+
+  projected.sort((a, b) => b.depth - a.depth);
+
+  for (const item of projected) {
+    ctx.beginPath();
+    ctx.moveTo(item.pts2d[0].sx, item.pts2d[0].sy);
+    for (let i = 1; i < item.pts2d.length; i++) {
+      ctx.lineTo(item.pts2d[i].sx, item.pts2d[i].sy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = item.color;
+    ctx.fill();
+    // 0.6px matching fill stroke prevents subpixel hairline seams between adjacent quads
+    ctx.strokeStyle = item.stroke || item.color;
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+  }
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  if (!state.paused) {
+    // Matches RotDumbel.py: 0.1 rad step at omega FPS -> 0.1 * omega rad/s
+    state.psi += 0.1 * state.omega * dt * state.speed;
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

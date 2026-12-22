@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waveplate</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #141821;
+    --panel-border: #252c3a;
+    --text: #e6eaf2;
+    --muted: #98a2b3;
+    --accent: #4ea1ff;
+    --btn-bg: #1e2430;
+    --btn-hover: #2a3344;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;           /* visible height, without Safari's toolbar */
+    overflow: hidden;
+  }
+  header {
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--panel-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--panel);
+  }
+  header h1 {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+  header .sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  #canvas-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 260px;
+    background: #000000;
+    overflow: hidden;
+  }
+  canvas#scene {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    touch-action: none;       /* fingers control the view, not page scrolling */
+  }
+  canvas#scene:active { cursor: grabbing; }
+
+  #dial-card {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: rgba(16, 20, 28, 0.88);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    backdrop-filter: blur(6px);
+    pointer-events: none;
+    text-align: center;
+  }
+  #dial-card .dial-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  #dial-card .dial-state {
+    font-size: 11px;
+    color: #ffd54f;
+    margin-top: 4px;
+    font-weight: 600;
+  }
+  #canvas-credit {
+    position: absolute;
+    bottom: 10px;
+    right: 14px;
+    font-size: 12px;
+    color: rgba(230, 234, 242, 0.68);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  #controls {
+    background: var(--panel);
+    border-top: 1px solid var(--panel-border);
+    padding: 10px 18px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;         /* small screens: scroll the controls */
+  }
+  .ctrl-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px 20px;
+    align-items: center;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .ctrl-row label {
+    min-width: 145px;
+    color: var(--text);
+    font-weight: 500;
+  }
+  .ctrl-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .ctrl-row input[type="number"] {
+    width: 72px;
+    background: #0e1118;
+    color: var(--text);
+    border: 1px solid var(--panel-border);
+    border-radius: 4px;
+    padding: 3px 6px;
+    font-size: 13px;
+    text-align: right;
+  }
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  button {
+    background: var(--btn-bg);
+    color: var(--text);
+    border: 1px solid var(--panel-border);
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: var(--btn-hover); }
+  button.active {
+    background: #1d3b66;
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .toggles label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+  }
+  .legend {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.4;
+    border-top: 1px solid var(--panel-border);
+    padding-top: 7px;
+  }
+  .dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 3px;
+    vertical-align: middle;
+  }
+  button, input, .toggles label { touch-action: manipulation; }  /* no double-tap zoom */
+
+  /* Touch screens: 16px keeps Safari from zooming in when a number field is tapped */
+  @media (pointer: coarse) {
+    .ctrl-grid { grid-template-columns: 1fr; }
+    .ctrl-row input[type="number"] { font-size: 16px; }
+    button { padding: 8px 11px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Waveplate</h1>
+  <div class="sub">Propagation: back-left (-x) &rarr; front-right (+x) &bull; Drag to rotate, wheel to zoom, arrows to pan &bull; Touch: one finger rotates, two fingers zoom and pan</div>
+</header>
+
+<div id="canvas-wrap">
+  <canvas id="scene"></canvas>
+  <div id="dial-card">
+    <div class="dial-title">Exit Cross-Section (looking -x)</div>
+    <canvas id="dial" width="136" height="136"></canvas>
+    <div class="dial-state" id="pol-label">Circular (L/R)</div>
+  </div>
+  <div id="canvas-credit">Idea, graphical design and programming: Herbert Looser</div>
+</div>
+
+<div id="controls">
+  <div class="ctrl-grid">
+    <div class="ctrl-row">
+      <label for="angle-slider">WP orientation (&deg;)</label>
+      <input id="angle-slider" type="range" min="0" max="180" step="1" value="45">
+      <input id="angle-num" type="number" min="0" max="180" step="1" value="45">
+      <div class="btn-group">
+        <button type="button" data-angle="0">0&deg;</button>
+        <button type="button" data-angle="45">45&deg;</button>
+        <button type="button" data-angle="90">90&deg;</button>
+      </div>
+    </div>
+
+    <div class="ctrl-row">
+      <label for="dn-slider">&Delta;n (0.25=&lambda;/4, 0.5=&lambda;/2)</label>
+      <input id="dn-slider" type="range" min="0" max="2" step="0.01" value="0.25">
+      <input id="dn-num" type="number" min="0" max="2" step="0.05" value="0.25">
+      <div class="btn-group">
+        <button type="button" data-dn="0">0</button>
+        <button type="button" data-dn="0.25">&lambda;/4 (0.25)</button>
+        <button type="button" data-dn="0.5">&lambda;/2 (0.5)</button>
+      </div>
+    </div>
+
+    <div class="ctrl-row">
+      <label for="speed-slider">Animation speed</label>
+      <input id="speed-slider" type="range" min="0" max="3" step="0.05" value="1">
+      <input id="speed-num" type="number" min="0" max="3" step="0.05" value="1">
+      <div class="btn-group">
+        <button type="button" id="play-pause">Pause</button>
+        <button type="button" id="reset-view">Reset View</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toggles">
+    <label><input type="checkbox" id="show-curves" checked> Thin tip curves</label>
+    <label><input type="checkbox" id="show-dials" checked> Rotary graduated housings</label>
+    <label><input type="checkbox" id="show-crystal" checked> Crystal box</label>
+    <label><input type="checkbox" id="show-comp" checked> Linearly polarized components</label>
+  </div>
+
+  <div class="legend">
+    <span class="dot" style="background:#ff2e2e"></span></strong> <strong>Incoming:</strong> Incident wave (vertical y-polarisation). &nbsp&nbsp&nbsp
+    In the <strong>violet crystal</strong> (green top = fast axis):
+    <span class="dot" style="background:#2ee656"></span>Orthogonal crystal components travelling at different speeds&nbsp
+    <span class="dot" style="background:#3b82f6"></span>Their vector sum&nbsp
+    &nbsp&nbsp&nbsp&nbsp&nbsp<strong>Behind the plate:</strong>&nbsp
+    <span class="dot" style="background:#ffe600"></span>Resulting exit wave&nbsp
+    <span class="dot" style="background:#ff2e2e"></span>y &amp; z components of exit wave
+
+  </div>
+</div>
+
+<script>
+(() => {
+  // Exact parameters from Waveplate.py & GUI_Code.py
+  const L_LENGTH = 60.0;
+  const XTAL_LENGTH = 0.7 * L_LENGTH; // 42.0
+  const L_AIR = (L_LENGTH - XTAL_LENGTH) / 2.0; // 9.0
+  const START_X = -0.5 * L_LENGTH; // -30.0
+  const X0 = START_X + L_AIR; // -21.0
+  const X1 = X0 + XTAL_LENGTH; // +21.0
+  const AMP = 5.0;
+  const N_PER_LAMBDA = 20;
+  const DPOS = (2.0 * Math.PI) / N_PER_LAMBDA;
+  const FOV_DEG = 18.0; // scene.fov = pi/10
+
+  // State
+  let wpAngleDeg = 45.0;
+  let deltan = 0.25;
+  let animSpeed = 1.0;
+  let paused = false;
+  let t = 0.0;
+
+  // Camera state: eye = (+72.0, +40.6, +106.7) looking at target = (0, 0, 0)
+  // Start (-x = -30) -> back-left; End (+x = +30) -> front-right
+  const DEFAULT_CAM = {
+    yaw: 0.5936,    // atan2(72.0, 106.7) -> eye on +x, +z side
+    pitch: 0.3054,  // asin(40.6 / 134.9) -> elevated view
+    dist: 134.9,
+    panX: 0,
+    panY: 0,
+    panZ: 0
+  };
+  let cam = { ...DEFAULT_CAM };
+
+  // DOM elements
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const dialCanvas = document.getElementById('dial');
+  const dctx = dialCanvas.getContext('2d');
+  const polLabel = document.getElementById('pol-label');
+
+  const angleSlider = document.getElementById('angle-slider');
+  const angleNum = document.getElementById('angle-num');
+  const dnSlider = document.getElementById('dn-slider');
+  const dnNum = document.getElementById('dn-num');
+  const speedSlider = document.getElementById('speed-slider');
+  const speedNum = document.getElementById('speed-num');
+  const playPauseBtn = document.getElementById('play-pause');
+  const resetViewBtn = document.getElementById('reset-view');
+
+  const showCurves = document.getElementById('show-curves');
+  const showComp = document.getElementById('show-comp');
+  const showDials = document.getElementById('show-dials');
+  const showCrystal = document.getElementById('show-crystal');
+
+  function syncAngle(val) {
+    wpAngleDeg = Math.max(0, Math.min(180, Number(val) || 0));
+    angleSlider.value = wpAngleDeg;
+    angleNum.value = wpAngleDeg;
+    updateWaveParams();
+  }
+  function syncDn(val) {
+    deltan = Math.max(0, Math.min(2, Number(val) || 0));
+    dnSlider.value = deltan;
+    dnNum.value = deltan;
+    updateWaveParams();
+  }
+  function syncSpeed(val) {
+    animSpeed = Math.max(0, Math.min(3, Number(val) || 0));
+    speedSlider.value = animSpeed;
+    speedNum.value = animSpeed;
+  }
+
+  angleSlider.addEventListener('input', e => syncAngle(e.target.value));
+  angleNum.addEventListener('input', e => syncAngle(e.target.value));
+  dnSlider.addEventListener('input', e => syncDn(e.target.value));
+  dnNum.addEventListener('input', e => syncDn(e.target.value));
+  speedSlider.addEventListener('input', e => syncSpeed(e.target.value));
+  speedNum.addEventListener('input', e => syncSpeed(e.target.value));
+
+  document.querySelectorAll('button[data-angle]').forEach(btn => {
+    btn.addEventListener('click', () => syncAngle(btn.dataset.angle));
+  });
+  document.querySelectorAll('button[data-dn]').forEach(btn => {
+    btn.addEventListener('click', () => syncDn(btn.dataset.dn));
+  });
+
+  playPauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    playPauseBtn.textContent = paused ? 'Play' : 'Pause';
+  });
+
+  resetViewBtn.addEventListener('click', () => {
+    cam = { ...DEFAULT_CAM };
+  });
+
+  // Camera controls with mouse, pen or fingers (pointer events cover all three)
+  const ROTATE_SPEED = 0.0065;            // rad per pixel
+  const PITCH_MAX = 1.45;                 // rad, stops just before the pole
+  const DIST_MIN = 25, DIST_MAX = 400;    // zoom limits
+  const pointers = new Map();             // pressed mouse button / fingers: id -> {x, y}
+
+  function rotateView(dx, dy) {
+    cam.yaw -= dx * ROTATE_SPEED;
+    cam.pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, cam.pitch + dy * ROTATE_SPEED));
+  }
+  // Shift the camera target in the screen plane so the scene follows the fingers
+  function panView(dx, dy) {
+    const { right, up } = getCameraBasis();
+    const perPixel = 2 * cam.dist * Math.tan((FOV_DEG * Math.PI / 180) * 0.5) / canvas.clientHeight;
+    cam.panX += (up[0] * dy - right[0] * dx) * perPixel;
+    cam.panY += (up[1] * dy - right[1] * dx) * perPixel;
+    cam.panZ += (up[2] * dy - right[2] * dx) * perPixel;
+  }
+  function zoomView(factor) {
+    cam.dist = Math.max(DIST_MIN, Math.min(DIST_MAX, cam.dist * factor));
+  }
+  // Midpoint and separation of the first two fingers
+  function twoFingers() {
+    const [a, b] = [...pointers.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) };
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);   // keep following outside the canvas
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  canvas.addEventListener('pointermove', e => {
+    const last = pointers.get(e.pointerId);
+    if (!last) return;
+    const now = { x: e.clientX, y: e.clientY };
+    if (pointers.size === 1) {
+      pointers.set(e.pointerId, now);
+      rotateView(now.x - last.x, now.y - last.y);
+    } else {
+      const before = twoFingers();
+      pointers.set(e.pointerId, now);
+      const after = twoFingers();
+      panView(after.x - before.x, after.y - before.y);
+      if (before.gap > 0 && after.gap > 0) zoomView(before.gap / after.gap);
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, e => pointers.delete(e.pointerId));
+  }
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoomView(e.deltaY > 0 ? 1.07 : 0.93);
+  }, { passive: false });
+
+  window.addEventListener('keydown', e => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    const step = 1.5;
+    if (e.key === 'ArrowLeft') cam.panX -= step;
+    else if (e.key === 'ArrowRight') cam.panX += step;
+    else if (e.key === 'ArrowUp') cam.panY += step;
+    else if (e.key === 'ArrowDown') cam.panY -= step;
+  });
+
+  // Vector helpers
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const cross = (a, b) => [
+    a[1]*b[2] - a[2]*b[1],
+    a[2]*b[0] - a[0]*b[2],
+    a[0]*b[1] - a[1]*b[0]
+  ];
+  const norm = a => {
+    const l = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0]/l, a[1]/l, a[2]/l];
+  };
+
+  // Wave decomposition matching Waveplate.py rotate_xtal()
+  let waveParams = {};
+  function updateWaveParams() {
+    const phi = wpAngleDeg * Math.PI / 180.0;
+    const dn = deltan / (XTAL_LENGTH / (2.0 * Math.PI));
+    const k1 = 1.0;
+    const k2 = 1.0 + dn;
+
+    // up = [0, cos(phi), sin(phi)], K_DIR = [1, 0, 0]
+    // P1 = up, P2 = cross(up, K_DIR) = [0, sin(phi), -cos(phi)]
+    const P1 = [0, Math.cos(phi), Math.sin(phi)];
+    const P2 = [0, Math.sin(phi), -Math.cos(phi)];
+    const einPol = [0, 1, 0];
+    const ph0 = -1.0 * L_AIR;   // field is sin(kx - t - phase): minus sign continues the incident wave
+
+    const a1 = dot(P1, einPol) * AMP;
+    const a2 = dot(P2, einPol) * AMP;
+
+    // Recompose behind the crystal in the lab system (y and z)
+    const labAxes = [
+      [0, 1, 0],
+      [0, 0, 1]
+    ];
+    const exitWaves = labAxes.map(P => {
+      let re = 0, im = 0;
+      const comps = [
+        { p: P1, a: a1, k: k1 },
+        { p: P2, a: a2, k: k2 }
+      ];
+      for (const c of comps) {
+        const coeff = dot(P, c.p) * c.a;
+        const ang = c.k * XTAL_LENGTH - ph0;
+        re += coeff * Math.cos(ang);
+        im += coeff * Math.sin(ang);
+      }
+      const amp = Math.hypot(re, im);
+      const phase = -Math.atan2(im, re);
+      return { poldir: P, amp, phase };
+    });
+
+    waveParams = { phi, dn, k1, k2, P1, P2, a1, a2, ph0, ev1: exitWaves[0], ev2: exitWaves[1] };
+    updatePolLabel();
+  }
+
+  function updatePolLabel() {
+    const { ev1, ev2 } = waveParams;
+    if (ev1.amp < 0.08) {
+      polLabel.textContent = 'Linear Horizontal (z)';
+      return;
+    }
+    if (ev2.amp < 0.08) {
+      polLabel.textContent = 'Linear Vertical (y)';
+      return;
+    }
+    let dphi = (ev2.phase - ev1.phase) % (2 * Math.PI);
+    if (dphi > Math.PI) dphi -= 2 * Math.PI;
+    if (dphi < -Math.PI) dphi += 2 * Math.PI;
+    const ratio = ev2.amp / ev1.amp;
+    if (Math.abs(Math.abs(dphi) - Math.PI / 2) < 0.14 && Math.abs(ratio - 1) < 0.14) {
+      polLabel.textContent = dphi > 0 ? 'Circular (RH)' : 'Circular (LH)';
+    } else if (Math.abs(dphi) < 0.14 || Math.abs(Math.abs(dphi) - Math.PI) < 0.14) {
+      const deg = Math.round(Math.atan2(ev2.amp * Math.cos(dphi), ev1.amp) * 180 / Math.PI);
+      polLabel.textContent = `Linear (${deg}°)`;
+    } else {
+      polLabel.textContent = 'Elliptical';
+    }
+  }
+
+  // Build sample arrays matching EMwave in Waveplate.py
+  function makeSamples(startX, length) {
+    const n = Math.floor(length / DPOS);
+    const xs = new Float64Array(n);
+    for (let i = 0; i < n; i++) xs[i] = startX + i * DPOS;
+    return xs;
+  }
+  const einX = makeSamples(START_X, L_AIR);
+  const exX = makeSamples(X0, XTAL_LENGTH);
+  const evX = makeSamples(X1, L_AIR);
+
+  // Camera projection
+  function getCameraBasis() {
+    const target = [cam.panX, cam.panY, cam.panZ];
+    const cp = Math.cos(cam.pitch);
+    const eye = [
+      target[0] + cam.dist * cp * Math.sin(cam.yaw),
+      target[1] + cam.dist * Math.sin(cam.pitch),
+      target[2] + cam.dist * cp * Math.cos(cam.yaw)
+    ];
+    const forward = norm([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
+    const worldUp = [0, 1, 0];
+    const right = norm(cross(forward, worldUp));
+    const up = cross(right, forward);
+    return { eye, forward, right, up };
+  }
+
+  function makeProjector(w, h) {
+    const { eye, forward, right, up } = getCameraBasis();
+    const focal = (h * 0.5) / Math.tan((FOV_DEG * Math.PI / 180) * 0.5);
+    return function project(p) {
+      const dx = p[0] - eye[0];
+      const dy = p[1] - eye[1];
+      const dz = p[2] - eye[2];
+      const zCam = dx * forward[0] + dy * forward[1] + dz * forward[2];
+      if (zCam <= 0.5) return null;
+      const xCam = dx * right[0] + dy * right[1] + dz * right[2];
+      const yCam = dx * up[0] + dy * up[1] + dz * up[2];
+      const scale = focal / zCam;
+      return {
+        x: w * 0.5 + xCam * scale,
+        y: h * 0.5 - yCam * scale,
+        z: zCam,
+        scale
+      };
+    };
+  }
+
+  function drawLine3D(proj, a, b, color, width = 1.2, dash = []) {
+    const pa = proj(a), pb = proj(b);
+    if (!pa || !pb) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    if (dash.length) ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawArrow3D(proj, base, vec, color, lineWidth = 1.6) {
+    const tip = [base[0] + vec[0], base[1] + vec[1], base[2] + vec[2]];
+    const p0 = proj(base), p1 = proj(tip);
+    if (!p0 || !p1) return;
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.6) return;
+
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+
+    const headLen = Math.min(7.5, Math.max(3.2, len * 0.26));
+    const ang = Math.atan2(dy, dx);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p1.x - headLen * Math.cos(ang - 0.42), p1.y - headLen * Math.sin(ang - 0.42));
+    ctx.lineTo(p1.x - headLen * Math.cos(ang + 0.42), p1.y - headLen * Math.sin(ang + 0.42));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawTipCurve(proj, xs, vecs, color) {
+    if (!showCurves.checked || xs.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i < xs.length; i++) {
+      const pt = proj([xs[i] + vecs[i][0], vecs[i][1], vecs[i][2]]);
+      if (!pt) continue;
+      if (!started) {
+        ctx.moveTo(pt.x, pt.y);
+        started = true;
+      } else {
+        ctx.lineTo(pt.x, pt.y);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Oriented box drawing (painter's algorithm by face depth)
+  function drawOrientedBox(proj, center, size, upVec, fillStyle, strokeStyle) {
+    const hx = size[0] * 0.5;
+    const hy = size[1] * 0.5;
+    const hz = size[2] * 0.5;
+    const u = norm(upVec);
+    const k = [1, 0, 0];
+    const w = cross(u, k); // perpendicular axis in y-z plane
+
+    const corners = [];
+    for (const sx of [-1, 1]) {
+      for (const su of [-1, 1]) {
+        for (const sw of [-1, 1]) {
+          corners.push([
+            center[0] + sx * hx,
+            center[1] + su * hy * u[1] + sw * hz * w[1],
+            center[2] + su * hy * u[2] + sw * hz * w[2]
+          ]);
+        }
+      }
+    }
+    const pCorners = corners.map(c => proj(c));
+    if (pCorners.some(p => !p)) return;
+
+    const faces = [
+      [0, 1, 3, 2], // -x
+      [4, 5, 7, 6], // +x
+      [0, 1, 5, 4], // -u
+      [2, 3, 7, 6], // +u (top / fast axis)
+      [0, 2, 6, 4], // -w
+      [1, 3, 7, 5]  // +w
+    ];
+
+    const sorted = faces.map(idx => {
+      const avgZ = idx.reduce((acc, i) => acc + pCorners[i].z, 0) / 4;
+      return { idx, avgZ };
+    }).sort((a, b) => b.avgZ - a.avgZ);
+
+    for (const f of sorted) {
+      ctx.beginPath();
+      f.idx.forEach((ci, kIdx) => {
+        const pt = pCorners[ci];
+        if (kIdx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.closePath();
+      if (fillStyle) {
+        ctx.fillStyle = fillStyle;
+        ctx.fill();
+      }
+      if (strokeStyle) {
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Housing plate at x = -21 (back-left) or +21 (front-right) with rotary graduated dial
+  function drawHousingPlate(proj, xPos, phi) {
+    // Box(v, (0.5, 0.5, 0), opacity=0.5).set(x*K_DIR, (0.01*L_LENGTH, 15, 15))
+    drawOrientedBox(
+      proj,
+      [xPos, 0, 0],
+      [0.01 * L_LENGTH, 15, 15],
+      [0, 1, 0],
+      'rgba(128, 128, 0, 0.24)',
+      'rgba(185, 185, 40, 0.55)'
+    );
+
+    if (!showDials.checked) return;
+
+    const rOuter = 7.0;
+    const rInner = 5.4;
+    // Outer fixed degree ring (every 15 deg)
+    for (let deg = 0; deg < 360; deg += 15) {
+      const rad = deg * Math.PI / 180;
+      const r0 = (deg % 45 === 0) ? rInner + 0.4 : rInner + 0.9;
+      const pA = proj([xPos, r0 * Math.cos(rad), r0 * Math.sin(rad)]);
+      const pB = proj([xPos, rOuter * Math.cos(rad), rOuter * Math.sin(rad)]);
+      if (pA && pB) {
+        ctx.strokeStyle = (deg % 45 === 0) ? 'rgba(235, 235, 110, 0.7)' : 'rgba(180, 180, 70, 0.4)';
+        ctx.lineWidth = (deg % 45 === 0) ? 1.3 : 0.8;
+        ctx.beginPath();
+        ctx.moveTo(pA.x, pA.y);
+        ctx.lineTo(pB.x, pB.y);
+        ctx.stroke();
+      }
+    }
+
+    // Inner rotating ring aligned with WP fast axis (phi)
+    ctx.strokeStyle = 'rgba(70, 235, 120, 0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    let started = false;
+    for (let s = 0; s <= 48; s++) {
+      const a = (s / 48) * Math.PI * 2;
+      const pt = proj([xPos, rInner * Math.cos(a), rInner * Math.sin(a)]);
+      if (!pt) continue;
+      if (!started) { ctx.moveTo(pt.x, pt.y); started = true; }
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.stroke();
+
+    // Fast-axis indicator line across inner dial
+    const fA = proj([xPos, -rInner * Math.cos(phi), -rInner * Math.sin(phi)]);
+    const fB = proj([xPos, rInner * Math.cos(phi), rInner * Math.sin(phi)]);
+    if (fA && fB) {
+      ctx.strokeStyle = 'rgba(70, 245, 130, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(fA.x, fA.y);
+      ctx.lineTo(fB.x, fB.y);
+      ctx.stroke();
+    }
+  }
+
+  function drawExitDial(v1Tip, v2Tip, sumTip) {
+    const w = dialCanvas.width;
+    const h = dialCanvas.height;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const R = 48;
+
+    dctx.clearRect(0, 0, w, h);
+
+    // Outer circle & axes (looking from +x toward -x: +y is up, +z is left)
+    dctx.strokeStyle = '#303846';
+    dctx.lineWidth = 1;
+    dctx.beginPath();
+    dctx.arc(cx, cy, R, 0, Math.PI * 2);
+    dctx.stroke();
+
+    dctx.beginPath();
+    dctx.moveTo(cx - R - 6, cy); dctx.lineTo(cx + R + 6, cy);
+    dctx.moveTo(cx, cy - R - 6); dctx.lineTo(cx, cy + R + 6);
+    dctx.stroke();
+
+    // Fast axis line
+    const phi = waveParams.phi;
+    const fx = -Math.sin(phi) * R;
+    const fy = -Math.cos(phi) * R;
+    dctx.save();
+    dctx.strokeStyle = 'rgba(46, 230, 86, 0.55)';
+    dctx.setLineDash([3, 3]);
+    dctx.beginPath();
+    dctx.moveTo(cx - fx, cy - fy);
+    dctx.lineTo(cx + fx, cy + fy);
+    dctx.stroke();
+    dctx.restore();
+
+    // Full period Lissajous / polarization locus in exit plane
+    const { ev1, ev2 } = waveParams;
+    const scale = R / AMP;
+    dctx.strokeStyle = 'rgba(255, 230, 0, 0.45)';
+    dctx.lineWidth = 1.4;
+    dctx.beginPath();
+    for (let s = 0; s <= 72; s++) {
+      const wt = (s / 72) * Math.PI * 2;
+      const ey = ev1.amp * Math.sin(-wt - ev1.phase);
+      const ez = ev2.amp * Math.sin(-wt - ev2.phase);
+      const px = cx - ez * scale;
+      const py = cy - ey * scale;
+      if (s === 0) dctx.moveTo(px, py);
+      else dctx.lineTo(px, py);
+    }
+    dctx.stroke();
+
+    // Component projections (red) & resultant vector (yellow)
+    const tipX = cx - sumTip[2] * scale;
+    const tipY = cy - sumTip[1] * scale;
+    if (showComp.checked) {
+      dctx.strokeStyle = 'rgba(255, 60, 60, 0.7)';
+      dctx.lineWidth = 1.2;
+      dctx.beginPath();
+      dctx.moveTo(cx, cy); dctx.lineTo(cx, cy - v1Tip[1] * scale);
+      dctx.moveTo(cx, cy); dctx.lineTo(cx - v2Tip[2] * scale, cy);
+      dctx.stroke();
+    }
+
+    dctx.strokeStyle = '#ffe600';
+    dctx.fillStyle = '#ffe600';
+    dctx.lineWidth = 2;
+    dctx.beginPath();
+    dctx.moveTo(cx, cy);
+    dctx.lineTo(tipX, tipY);
+    dctx.stroke();
+
+    dctx.beginPath();
+    dctx.arc(tipX, tipY, 3, 0, Math.PI * 2);
+    dctx.fill();
+  }
+
+  function render() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const cw = Math.max(1, Math.floor(rect.width * dpr));
+    const ch = Math.max(1, Math.floor(rect.height * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = rect.width;
+    const h = rect.height;
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+
+    const proj = makeProjector(w, h);
+    const { phi, k1, k2, P1, P2, a1, a2, ph0, ev1, ev2 } = waveParams;
+    const up = [0, Math.cos(phi), Math.sin(phi)];
+
+    // Beam propagation axis (-34 to +34)
+    drawLine3D(proj, [-34, 0, 0], [34, 0, 0], 'rgba(255, 255, 255, 0.24)', 1.0, [4, 4]);
+
+    // 1. Back-left entrance housing plate at x = -21
+    drawHousingPlate(proj, X0, phi);
+
+    // 2. Incident wave (x in [-30, -21], red, vertical y-polarisation)
+    const einVecs = new Array(einX.length);
+    for (let i = 0; i < einX.length; i++) {
+      const E = AMP * Math.sin(i * DPOS - t);
+      einVecs[i] = [0, E, 0];
+      drawArrow3D(proj, [einX[i], 0, 0], einVecs[i], '#ff2e2e', 1.6);
+    }
+    drawTipCurve(proj, einX, einVecs, 'rgba(255, 75, 75, 0.72)');
+
+    // 3. Crystal violet box & green top face (x in [-21, +21])
+    if (showCrystal.checked) {
+      drawOrientedBox(
+        proj,
+        [0, 0, 0],
+        [XTAL_LENGTH, 10, 10],
+        up,
+        'rgba(180, 0, 220, 0.14)',
+        'rgba(215, 70, 255, 0.42)'
+      );
+      // Green top face at up * 5, size (XTAL_LENGTH, 0.01, 10)
+      drawOrientedBox(
+        proj,
+        [0, up[1] * 5, up[2] * 5],
+        [XTAL_LENGTH, 0.05, 10],
+        up,
+        'rgba(0, 255, 90, 0.22)',
+        'rgba(60, 255, 120, 0.7)'
+      );
+    }
+
+    // 4. Waves inside crystal (x in [-21, +21]): green components + blue sum
+    const ex1Vecs = new Array(exX.length);
+    const ex2Vecs = new Array(exX.length);
+    const ex3Vecs = new Array(exX.length);
+    for (let i = 0; i < exX.length; i++) {
+      const e1 = a1 * Math.sin(i * k1 * DPOS - t - ph0);
+      const e2 = a2 * Math.sin(i * k2 * DPOS - t - ph0);
+      const v1 = [0, e1 * P1[1], e1 * P1[2]];
+      const v2 = [0, e2 * P2[1], e2 * P2[2]];
+      const v3 = [0, v1[1] + v2[1], v1[2] + v2[2]];
+      ex1Vecs[i] = v1;
+      ex2Vecs[i] = v2;
+      ex3Vecs[i] = v3;
+      if (showComp.checked) {
+        drawArrow3D(proj, [exX[i], 0, 0], v1, '#2ee656', 1.35);
+        drawArrow3D(proj, [exX[i], 0, 0], v2, '#2ee656', 1.35);
+      }
+      drawArrow3D(proj, [exX[i], 0, 0], v3, '#3b82f6', 1.65);
+    }
+    if (showComp.checked) {
+      drawTipCurve(proj, exX, ex1Vecs, 'rgba(46, 230, 86, 0.58)');
+      drawTipCurve(proj, exX, ex2Vecs, 'rgba(46, 230, 86, 0.58)');
+    }
+    drawTipCurve(proj, exX, ex3Vecs, 'rgba(90, 155, 255, 0.82)');
+
+    // 5. Front-right exit housing plate at x = +21 (drawn over crystal)
+    drawHousingPlate(proj, X1, phi);
+
+    // 6. Exit waves behind plate (x in [+21, +30]): red y & z components + yellow resultant
+    const ev1Vecs = new Array(evX.length);
+    const ev2Vecs = new Array(evX.length);
+    const ev3Vecs = new Array(evX.length);
+    for (let i = 0; i < evX.length; i++) {
+      const yVal = ev1.amp * Math.sin(i * DPOS - t - ev1.phase);
+      const zVal = ev2.amp * Math.sin(i * DPOS - t - ev2.phase);
+      const v1 = [0, yVal, 0];
+      const v2 = [0, 0, zVal];
+      const v3 = [0, yVal, zVal];
+      ev1Vecs[i] = v1;
+      ev2Vecs[i] = v2;
+      ev3Vecs[i] = v3;
+      if (showComp.checked) {
+        drawArrow3D(proj, [evX[i], 0, 0], v1, '#ff2e2e', 1.35);
+        drawArrow3D(proj, [evX[i], 0, 0], v2, '#ff2e2e', 1.35);
+      }
+      drawArrow3D(proj, [evX[i], 0, 0], v3, '#ffe600', 1.75);
+    }
+    if (showComp.checked) {
+      drawTipCurve(proj, evX, ev1Vecs, 'rgba(255, 75, 75, 0.55)');
+      drawTipCurve(proj, evX, ev2Vecs, 'rgba(255, 75, 75, 0.55)');
+    }
+    drawTipCurve(proj, evX, ev3Vecs, 'rgba(255, 235, 50, 0.85)');
+
+    // Update exit cross-section dial using exit face (i = 0 at X1)
+    drawExitDial(ev1Vecs[0], ev2Vecs[0], ev3Vecs[0]);
+  }
+
+  let lastFrame = performance.now();
+  function loop(now) {
+    const dtSec = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    if (!paused) {
+      // Original DT = 0.05 at RATE = 20 fps -> 1.0 rad/sec at 1x speed
+      t += dtSec * 1.0 * animSpeed;
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  updateWaveParams();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
