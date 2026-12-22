@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Physics simulations - Herbert Looser</title>
+<meta name="description" content="Interactive physics simulations by Herbert Looser. They run in the browser, nothing to install.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #14161a;
+    color: #e6e8ec;
+    line-height: 1.5;
+    padding: 48px 20px;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.2; }
+  .intro { color: #a9b0bd; margin: 8px 0 32px; }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px;
+  }
+  .card {
+    display: block;
+    background: #1c1f26;
+    border: 1px solid #2e333e;
+    border-radius: 10px;
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+  }
+  .card:hover, .card:focus-visible { border-color: #4f8ef7; }
+  .card svg { display: block; width: 100%; height: auto; }
+  .card div { padding: 16px 18px 18px; }
+  .card h2 { font-size: 19px; margin-bottom: 4px; }
+  .card p { font-size: 15px; color: #a9b0bd; }
+  footer { margin-top: 32px; font-size: 14px; color: #a9b0bd; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Physics simulations</h1>
+  <p class="intro">By Herbert Looser. They run directly in the browser, there is nothing to install.</p>
+
+  <!-- To add a simulation: copy one block from <a ...> to </a> and change link, picture and text -->
+  <div class="cards">
+
+    <a class="card" href="rotating-dumbbell.html">
+      <svg viewBox="0 0 320 160" aria-hidden="true">
+        <rect width="320" height="160" fill="#c8cbce"/>
+        <rect x="110" y="136" width="100" height="12" fill="#84842a"/>
+        <line x1="160" y1="136" x2="160" y2="84" stroke="#f0f1f3" stroke-width="6"/>
+        <g transform="rotate(-25 160 84)">
+          <line x1="90" y1="84" x2="230" y2="84" stroke="#8d9299" stroke-width="6"/>
+          <rect x="74" y="68" width="32" height="32" rx="3" fill="#8066b2"/>
+          <rect x="214" y="68" width="32" height="32" rx="3" fill="#8066b2"/>
+          <line x1="160" y1="84" x2="160" y2="28" stroke="#e02424" stroke-width="6"/>
+          <polygon points="160,10 150,32 170,32" fill="#e02424"/>
+        </g>
+      </svg>
+      <div>
+        <h2>Rotating dumbbell</h2>
+        <p>Angular momentum and velocity of a tilted or off-centre dumbbell, and how it bends its support rod.</p>
+      </div>
+    </a>
+
+    <a class="card" href="waveplate.html">
+      <svg viewBox="0 0 320 160" aria-hidden="true">
+        <rect width="320" height="160" fill="#000000"/>
+        <rect x="100" y="28" width="120" height="104" fill="#b400dc" fill-opacity="0.25" stroke="#d746ff"/>
+        <line x1="100" y1="28" x2="220" y2="28" stroke="#2ee656" stroke-width="4"/>
+        <line x1="10" y1="80" x2="310" y2="80" stroke="#ffffff" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+        <path d="M20 80 Q40 20 60 80 T100 80" fill="none" stroke="#ff2e2e" stroke-width="3"/>
+        <path d="M100 80 Q120 20 140 80 T180 80 T220 80" fill="none" stroke="#3b82f6" stroke-width="3"/>
+        <path d="M220 80 Q240 20 260 80 T300 80" fill="none" stroke="#ffe600" stroke-width="3"/>
+      </svg>
+      <div>
+        <h2>Waveplate</h2>
+        <p>How a birefringent crystal changes the polarisation of light, for example with a quarter-wave or half-wave plate.</p>
+      </div>
+    </a>
+
+  </div>
+
+  <footer>Mouse: drag to rotate, wheel to zoom. Touch: one finger rotates, two fingers zoom and pan.</footer>
+</main>
+</body>
+</html>
