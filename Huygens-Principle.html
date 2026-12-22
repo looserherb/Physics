@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Huygens-Fresnel Principle: Refraction at an Opening</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #14161a;
+    color: #e6e8ec;
+    display: flex;
+    height: 100vh;
+    height: 100dvh;           /* visible height, without Safari's toolbar */
+    overflow: hidden;
+  }
+  #main {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+  }
+  h1 { font-size: 18px; font-weight: 600; text-align: center; margin-bottom: 8px; }
+  #stage { flex: 1; min-height: 0; position: relative; }
+  #scene { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+
+  #sidebar {
+    width: 300px;
+    background: #1c1f26;
+    border-left: 1px solid #2e333e;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+  #sidebar > * { flex-shrink: 0; }
+  .dial-box { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 14px; }
+  #dial {
+    width: 120px;
+    height: 120px;
+    flex-shrink: 0;
+    cursor: grab;
+    touch-action: none;       /* the finger turns the arrow, not the page */
+  }
+  #dial:active { cursor: grabbing; }
+  #info { line-height: 1.6; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #info span + span { margin-left: 22px; }
+  .control { display: flex; flex-direction: column; gap: 5px; }
+  .control-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+  }
+  input[type="number"] {
+    width: 76px;
+    background: #121418;
+    border: 1px solid #353b48;
+    color: #ffffff;
+    border-radius: 4px;
+    padding: 3px 6px;
+    font-size: 13px;
+    text-align: right;
+  }
+  input[type="range"] { width: 100%; accent-color: #4f8ef7; cursor: pointer; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: #4f8ef7; }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    background: #2a2f3b;
+    color: #e6e8ec;
+    border: 1px solid #3c4352;
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { background: #363d4d; }
+  button.primary { background: #356ac3; border-color: #4a80db; color: #ffffff; }
+  button, input, .check { touch-action: manipulation; }   /* no double-tap zoom */
+  .help {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #a9b0bd;
+    border-top: 1px solid #2c313c;
+    padding-top: 12px;
+  }
+  .help p + p { margin-top: 8px; }
+
+  /* Touch screens: 16px keeps Safari from zooming in when a number field is tapped */
+  @media (pointer: coarse) {
+    input[type="number"] { font-size: 16px; width: 84px; }
+    button { padding: 10px; }
+  }
+  /* Upright tablet or phone: controls below the picture */
+  @media (orientation: portrait) and (max-width: 1100px) {
+    body { flex-direction: column; }
+    #sidebar { width: 100%; max-height: 42%; border-left: none; border-top: 1px solid #2e333e; }
+  }
+</style>
+</head>
+<body>
+  <div id="main">
+    <h1>Huygens-Fresnel Principle: Refraction at an Opening</h1>
+    <div id="stage"><canvas id="scene"></canvas></div>
+  </div>
+
+  <aside id="sidebar">
+    <div class="dial-box">
+      <canvas id="dial"></canvas>
+      <div id="info"></div>
+    </div>
+
+    <div class="control">
+      <div class="control-header">
+        <label for="bearing-range">Bearing of incident wave (&deg;)</label>
+        <input type="number" id="bearing-num" aria-label="Bearing of incident wave">
+      </div>
+      <input type="range" id="bearing-range">
+    </div>
+    <div class="control">
+      <div class="control-header">
+        <label for="lambda-range">Wavelength &lambda;<sub>1</sub> (opening = 2)</label>
+        <input type="number" id="lambda-num" aria-label="Wavelength">
+      </div>
+      <input type="range" id="lambda-range">
+    </div>
+    <div class="control">
+      <div class="control-header">
+        <label for="n2-range">Refractive index n<sub>2</sub></label>
+        <input type="number" id="n2-num" aria-label="Refractive index 2">
+      </div>
+      <input type="range" id="n2-range">
+    </div>
+    <div class="control">
+      <div class="control-header">
+        <label for="sources-range">Secondary sources</label>
+        <input type="number" id="sources-num" aria-label="Number of secondary sources">
+      </div>
+      <input type="range" id="sources-range">
+    </div>
+    <div class="control">
+      <div class="control-header">
+        <label for="speed-range">Speed (periods per second)</label>
+        <input type="number" id="speed-num" aria-label="Animation speed">
+      </div>
+      <input type="range" id="speed-range">
+    </div>
+
+    <label class="check"><input type="checkbox" id="show-rays" autocomplete="off"> Directions from Snell's law</label>
+    <label class="check"><input type="checkbox" id="show-sources" autocomplete="off"> Mark the sources</label>
+
+    <div class="btn-grid">
+      <button id="btn-play" class="primary">Pause</button>
+      <button id="btn-start">Start values</button>
+    </div>
+
+    <div class="help">
+      <p><b>Principle</b><br>
+        A plane wave is incident from below on an opening between two media. Each secondary source in the opening
+        emits a circular secondary &ldquo;Huygens-Fresnel wave&rdquo;. The displayed elongation at each point in
+        medium 2 is simply the sum of the contributions from all sources.</p>
+      <p><b>&ldquo;Huygens-Fresnel wave&rdquo;</b><br>
+        Wavelength: &lambda;<sub>2</sub> = &lambda;<sub>1</sub>/n<sub>2</sub> (n<sub>1</sub> = 1).<br>
+        Amplitude: A &prop; K(&theta;)/&radic;r with K(&theta;) = &frac12;(1 + cos &theta;).<br>
+        r: distance from the source;<br>
+        &theta;: angle to the normal of the interface.</p>
+      <p><b>Observation</b><br>
+        Few sources (e.g. 6, &lambda;<sub>1</sub> = 0.4): individual circular waves can be
+        spotted.<br>
+        Many sources: a plane wave is formed, with its direction agreeing with Snell's law. At the edges of the
+        opening, diffraction is still visible.</p>
+      <p>Idea and programming: Herbert Looser</p>
+    </div>
+  </aside>
+
+<script>
+// ---------------------------------------------------------------- constants ----
+// Start values (from huygens.ini). 100 frames per period at 20 frames/s = 0.2 periods/s
+const START = { bearing: 39, lambda: 0.4, n2: 2.3, sources: 50, speed: 0.2 };
+const LIMITS = {                       // [min, max, step]
+  bearing: [-80, 80, 1],
+  lambda: [0.1, 2, 0.01],
+  n2: [0.2, 4, 0.01],
+  sources: [1, 200, 1],
+  speed: [0, 1, 0.05]
+};
+
+const L = 2.0;                         // plot range -L .. L in both directions
+const HALF_OPENING = 1.0;              // the opening reaches from -1 to +1
+const GRID_FULL = 400;                 // grid points per side (npts in huygens.ini)
+const GRID_MIN = 100;                  // coarsest grid while a control is being moved
+const DRAFT_TERMS = 1e6;               // wave terms allowed per draft picture
+const FULL_DELAY = 150;                // ms of rest before the full grid is computed
+const NORM_DISTANCE = 0.25;            // the largest amplitude farther than this from the interface is set to 1
+const COLOR_MINUS = [130, 45, 25];     // field -1: brownish red
+const COLOR_ZERO = [20, 50, 210];      // field  0: blue
+const COLOR_PLUS = [255, 255, 255];    // field +1: white
+const COLOR_ABOVE = [0, 200, 0];       // field > +1: green
+const COLOR_BELOW = [255, 0, 0];       // field < -1: fully red
+const COLOR_TOLERANCE = 1e-3;          // rounding must not colour the incident wave green or red
+const MARGIN = { left: 34, right: 10, top: 8, bottom: 26 };   // px around the picture
+const RAY_LENGTH = 1.35;               // length of the direction arrows (plot units)
+const DIAL_SIZE = 120, DIAL_RADIUS = 55, DIAL_DEAD_ZONE = 5;  // px
+const RAD = Math.PI / 180;
+
+const $ = id => document.getElementById(id);
+const state = { ...START };
+let paused = false;
+
+// ------------------------------------------------------------------ physics ----
+// Same formulas as huygens_physics.py; X runs along the interface, Y is the
+// propagation direction, interface at Y = 0. Time factor exp(-i phi) is applied later.
+// Y < 0:  incident plane wave exp(i (kx X + ky Y)), index 1
+// Y >= 0: sum over the sources of K(theta)/sqrt(r) * exp(i (k2 r - pi/4 + kx Xs)),
+//         K(theta) = (1 + cos theta)/2, cos theta = Y/r. The constant -pi/4 makes the sum
+//         of many sources continue the incident wave without a phase step.
+function computeField(n) {
+  const re = new Float32Array(n * n), im = new Float32Array(n * n);
+  const k1 = 2 * Math.PI / state.lambda, k2 = k1 * state.n2;
+  const kx = k1 * Math.sin(state.bearing * RAD), ky = k1 * Math.cos(state.bearing * RAD);
+  const xs = sourcePositions();
+  const sourcePhase = xs.map(x => kx * x - Math.PI / 4);
+  const step = 2 * L / (n - 1);
+  let maxSquare = 0, upperEnd = 0;
+
+  for (let row = 0; row < n; row++) {              // row 0 is the top of the picture
+    const Y = L - row * step;
+    for (let col = 0; col < n; col++) {
+      const X = -L + col * step, i = row * n + col;
+      if (Y < 0) {
+        const phase = kx * X + ky * Y;
+        re[i] = Math.cos(phase);
+        im[i] = Math.sin(phase);
+        continue;
+      }
+      let sumRe = 0, sumIm = 0;
+      for (let s = 0; s < xs.length; s++) {
+        const dx = X - xs[s];
+        const r = Math.max(Math.sqrt(dx * dx + Y * Y), 1e-6);
+        const amplitude = 0.5 * (1 + Y / r) / Math.sqrt(r);
+        const phase = k2 * r + sourcePhase[s];
+        sumRe += amplitude * Math.cos(phase);
+        sumIm += amplitude * Math.sin(phase);
+      }
+      re[i] = sumRe;
+      im[i] = sumIm;
+      if (Y > NORM_DISTANCE) maxSquare = Math.max(maxSquare, sumRe * sumRe + sumIm * sumIm);
+    }
+    if (Y >= 0) upperEnd = (row + 1) * n;
+  }
+  // the largest absolute value beyond NORM_DISTANCE becomes 1; only points closer can exceed it
+  const norm = maxSquare > 0 ? 1 / Math.sqrt(maxSquare) : 1;
+  for (let i = 0; i < upperEnd; i++) { re[i] *= norm; im[i] *= norm; }
+  return { n, re, im };
+}
+
+function sourcePositions() {                       // midpoints of equal cells in the opening
+  const n = state.sources;
+  return Array.from({ length: n }, (_, i) => HALF_OPENING * (-1 + (i + 0.5) * 2 / n));
+}
+
+function refractionAngle() {                       // radians, null = total reflection
+  const s = Math.sin(state.bearing * RAD) / state.n2;
+  return Math.abs(s) <= 1 ? Math.asin(s) : null;
+}
+
+// ------------------------------------------------------------------ colours ----
+// -1 .. 0 .. +1: brownish red - blue - white; larger values green, smaller ones fully red
+const packColor = ([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+const PIXEL_ABOVE = packColor(COLOR_ABOVE), PIXEL_BELOW = packColor(COLOR_BELOW);
+const COLORS = (() => {
+  const stops = [COLOR_MINUS, COLOR_ZERO, COLOR_PLUS];
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const p = i / 255 * 2, k = Math.min(1, Math.floor(p)), f = p - k;
+    table[i] = packColor(stops[k].map((c, j) => Math.round(c + (stops[k + 1][j] - c) * f)));
+  }
+  return table;
+})();
+
+// ------------------------------------------------------------------ picture ----
+const canvas = $('scene'), ctx = canvas.getContext('2d');
+const fieldCanvas = document.createElement('canvas'), fieldCtx = fieldCanvas.getContext('2d');
+let field = null, image = null, pixels = null;
+let phi = 0;
+
+function setField(f) {
+  field = f;
+  if (fieldCanvas.width !== f.n || !image) {
+    fieldCanvas.width = fieldCanvas.height = f.n;
+    image = fieldCtx.createImageData(f.n, f.n);
+    pixels = new Uint32Array(image.data.buffer);
+  }
+}
+
+function paintField() {
+  const { re, im } = field, c = Math.cos(phi), s = Math.sin(phi);
+  const limit = 1 + COLOR_TOLERANCE;
+  for (let i = 0; i < re.length; i++) {
+    const v = re[i] * c + im[i] * s;                             // Re(F exp(-i phi))
+    pixels[i] = v > limit ? PIXEL_ABOVE
+              : v < -limit ? PIXEL_BELOW
+              : COLORS[Math.max(0, Math.min(255, Math.round((v + 1) * 127.5)))];
+  }
+  fieldCtx.putImageData(image, 0, 0);
+}
+
+function fitCanvas(c, context, w, h) {             // sharp on high-resolution screens
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
+  const changed = c.width !== pw || c.height !== ph;
+  if (changed) { c.width = pw; c.height = ph; }
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return changed;
+}
+
+function arrow(context, x0, y0, x1, y1, width, color, outline) {
+  const a = Math.atan2(y1 - y0, x1 - x0), head = width * 4.5;
+  const bx = x1 - head * Math.cos(a), by = y1 - head * Math.sin(a);
+  const hx = -Math.sin(a) * head * 0.5, hy = Math.cos(a) * head * 0.5;
+  const draw = (strokeStyle, extra) => {
+    context.strokeStyle = context.fillStyle = strokeStyle;
+    context.lineJoin = 'round';
+    context.lineWidth = width + extra;
+    context.beginPath(); context.moveTo(x0, y0); context.lineTo(bx, by); context.stroke();
+    context.beginPath();
+    context.moveTo(x1, y1); context.lineTo(bx + hx, by + hy); context.lineTo(bx - hx, by - hy);
+    context.closePath(); context.fill();
+    if (extra) { context.lineWidth = extra; context.stroke(); }
+  };
+  if (outline) draw(outline, 3);
+  draw(color, 0);
+}
+
+function label(text, x, y, align) {
+  ctx.font = '600 14px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 14;
+  const left = align === 'right' ? x - w : x;
+  ctx.fillStyle = 'rgba(20, 22, 26, 0.82)';
+  ctx.fillRect(left, y - 12, w, 24);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, left + 7, y + 1);
+}
+
+function drawScene(w, h) {
+  const size = Math.max(10, Math.min(w - MARGIN.left - MARGIN.right, h - MARGIN.top - MARGIN.bottom));
+  const x0 = MARGIN.left + (w - MARGIN.left - MARGIN.right - size) / 2;
+  const y0 = MARGIN.top + (h - MARGIN.top - MARGIN.bottom - size) / 2;
+  const px = X => x0 + (X + L) / (2 * L) * size;
+  const py = Y => y0 + (L - Y) / (2 * L) * size;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(fieldCanvas, x0, y0, size, size);
+
+  // axes
+  ctx.strokeStyle = ctx.fillStyle = '#a9b0bd';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x0, y0, size, size);
+  ctx.font = '12px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  for (let v = -L; v <= L; v++) {
+    ctx.beginPath();
+    ctx.moveTo(px(v), y0 + size); ctx.lineTo(px(v), y0 + size + 4);
+    ctx.moveTo(x0, py(v)); ctx.lineTo(x0 - 4, py(v));
+    ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(v, px(v), y0 + size + 7);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(v, x0 - 7, py(v));
+  }
+
+  // screen with the opening
+  ctx.fillStyle = '#14161a';
+  ctx.fillRect(px(-L), py(0) - 2.5, px(-HALF_OPENING) - px(-L), 5);
+  ctx.fillRect(px(HALF_OPENING), py(0) - 2.5, px(L) - px(HALF_OPENING), 5);
+
+  if ($('show-sources').checked) {
+    const radius = Math.min(4, Math.max(1.2, size / (4 * state.sources)));
+    ctx.fillStyle = '#ffd84a';
+    for (const X of sourcePositions()) {
+      ctx.beginPath(); ctx.arc(px(X), py(0), radius, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+
+  if ($('show-rays').checked) {
+    ctx.strokeStyle = '#14161a';                   // normal to the interface
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(px(0), py(-RAY_LENGTH)); ctx.lineTo(px(0), py(RAY_LENGTH)); ctx.stroke();
+    ctx.setLineDash([]);
+    const a1 = state.bearing * RAD, a2 = refractionAngle();
+    arrow(ctx, px(-RAY_LENGTH * Math.sin(a1)), py(-RAY_LENGTH * Math.cos(a1)), px(0), py(0),
+          3, '#14161a', '#ffffff');
+    if (a2 !== null) {
+      arrow(ctx, px(0), py(0), px(RAY_LENGTH * Math.sin(a2)), py(RAY_LENGTH * Math.cos(a2)),
+            3, '#14161a', '#ffffff');
+    }
+  }
+  label('n\u2082 = ' + state.n2.toFixed(2), x0 + 8, y0 + 20, 'left');
+  label('n\u2081 = 1', x0 + 8, y0 + size - 20, 'left');
+}
+
+// --------------------------------------------------------------------- dial ----
+const dial = $('dial'), dialCtx = dial.getContext('2d');
+
+function drawDial() {
+  fitCanvas(dial, dialCtx, DIAL_SIZE, DIAL_SIZE);
+  const c = DIAL_SIZE / 2, a = state.bearing * RAD, dx = Math.sin(a) * 42, dy = -Math.cos(a) * 42;
+  dialCtx.clearRect(0, 0, DIAL_SIZE, DIAL_SIZE);
+  dialCtx.beginPath(); dialCtx.arc(c, c, DIAL_RADIUS, 0, 2 * Math.PI);
+  dialCtx.fillStyle = '#9bcdd2'; dialCtx.fill();
+  dialCtx.strokeStyle = '#787878'; dialCtx.lineWidth = 2; dialCtx.stroke();
+  arrow(dialCtx, c - dx, c - dy, c + dx, c + dy, 4, '#dc0000', null);
+}
+
+function turnDial(e) {
+  const box = dial.getBoundingClientRect();
+  const dx = e.clientX - box.left - box.width / 2, dy = box.top + box.height / 2 - e.clientY;
+  if (Math.hypot(dx, dy) > DIAL_DEAD_ZONE) setValue('bearing', Math.atan2(dx, dy) / RAD);
+}
+dial.addEventListener('pointerdown', e => { dial.setPointerCapture(e.pointerId); turnDial(e); });
+dial.addEventListener('pointermove', e => { if (dial.hasPointerCapture(e.pointerId)) turnDial(e); });
+
+// ----------------------------------------------------------------- controls ----
+let needDraft = true, needFull = false, needRedraw = true, lastChange = 0;
+
+function setValue(key, value) {
+  const [min, max, step] = LIMITS[key];
+  if (Number.isFinite(value)) {
+    const v = Math.round(Math.min(max, Math.max(min, value)) / step) * step;
+    state[key] = Number(v.toFixed(2));
+  }
+  $(key + '-range').value = state[key];
+  $(key + '-num').value = state[key];
+  needRedraw = true;
+  if (key === 'speed') return;
+  needDraft = true;
+  lastChange = performance.now();
+  drawDial();
+  showInfo();
+}
+
+function showInfo() {
+  const a2 = refractionAngle();
+  const theta2 = a2 === null ? 'Total reflection'
+                             : '&theta;<sub>2</sub> = ' + Math.abs(a2 / RAD).toFixed(1) + '&deg;';
+  $('info').innerHTML = '<span>' + theta2 + '</span><span>&lambda;<sub>2</sub> = ' +
+                        (state.lambda / state.n2).toFixed(3) + '</span>';
+}
+
+for (const key of Object.keys(LIMITS)) {
+  const range = $(key + '-range'), num = $(key + '-num');
+  for (const input of [range, num]) [input.min, input.max, input.step] = LIMITS[key];
+  range.addEventListener('input', () => setValue(key, parseFloat(range.value)));
+  num.addEventListener('change', () => setValue(key, parseFloat(num.value)));   // Enter or click outside
+  num.addEventListener('keydown', e => { if (e.key === 'Enter') num.blur(); });
+  setValue(key, state[key]);
+}
+for (const id of ['show-rays', 'show-sources']) $(id).addEventListener('change', () => { needRedraw = true; });
+$('btn-start').addEventListener('click', () => { for (const key in START) setValue(key, START[key]); });
+$('btn-play').addEventListener('click', () => {
+  paused = !paused;
+  $('btn-play').textContent = paused ? 'Play' : 'Pause';
+});
+
+// ---------------------------------------------------------------- animation ----
+// While a control moves, a coarser grid keeps the page responsive; the full grid follows.
+function updateField() {
+  if (needDraft) {
+    const n = Math.floor(Math.sqrt(2 * DRAFT_TERMS / state.sources));
+    setField(computeField(Math.min(GRID_FULL, Math.max(GRID_MIN, n))));
+    needDraft = false;
+    needFull = field.n < GRID_FULL;
+    needRedraw = true;
+  } else if (needFull && performance.now() - lastChange > FULL_DELAY) {
+    setField(computeField(GRID_FULL));
+    needFull = false;
+    needRedraw = true;
+  }
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.max(0, Math.min(0.1, (now - lastTime) / 1000));
+  lastTime = now;
+  updateField();
+  if (!paused && state.speed > 0) {
+    phi = (phi + 2 * Math.PI * state.speed * dt) % (2 * Math.PI);
+    needRedraw = true;
+  }
+  const w = $('stage').clientWidth, h = $('stage').clientHeight;
+  if (fitCanvas(canvas, ctx, w, h) || needRedraw) {
+    paintField();
+    drawScene(w, h);
+    needRedraw = false;
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
